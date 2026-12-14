@@ -1169,7 +1169,16 @@ fn embed_self_overwrite() {
   let kernel = PathBuf::from(env::var("VMSH_KERNEL").expect("VMSH_KERNEL must be set"));
   let dir = TempDir::new().expect("failed to create temp dir");
   let fat = dir.path().join("vmsh-fat");
-  let _cnt = fs::copy(env!("CARGO_BIN_EXE_vmsh"), &fat).expect("failed to copy vmsh");
+  // Copy in a dedicated process: Linux rejects `execve()` with
+  // `ETXTBSY` for as long as the file is open for writing, and children
+  // forked by other test threads inherit a descriptor opened here until
+  // they exec themselves, racing the spawn below.
+  let status = Command::new("/bin/cp")
+    .arg(env!("CARGO_BIN_EXE_vmsh"))
+    .arg(&fat)
+    .status()
+    .expect("failed to copy vmsh");
+  assert!(status.success(), "copying vmsh should succeed");
 
   // Embed without `-o` -- the binary should overwrite itself.
   let result = Command::new(&fat)
